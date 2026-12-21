@@ -7,32 +7,53 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main class="container">
-      <section class="panel">
+    <header class="hero">
+      <div class="hero-inner">
+        <span class="hero-badge">Express &amp; MariaDB</span>
         <h1>User Directory</h1>
+        <p class="hero-subtitle">
+          Create, inspect, update, and remove user records in one clean workspace
+          backed by your MariaDB REST API.
+        </p>
+        <div class="hero-actions">
+          <a href="#user-form-panel" class="btn primary">Add a user</a>
+          <a href="#users-panel" class="btn hero-secondary">View directory</a>
+        </div>
+        <div class="hero-features" aria-label="Key capabilities">
+          <div class="feature-pill">Full CRUD API</div>
+          <div class="feature-pill">Instant form editing</div>
+          <div class="feature-pill">Responsive layout</div>
+        </div>
+      </div>
+    </header>
+
+    <main id="directory" class="container">
+      <section id="user-form-panel" class="panel">
+        <h2>Add or edit user</h2>
+        <p class="panel-subtitle">Fill in the details below to create a new record or update an existing user.</p>
         <form id="user-form">
           <input type="hidden" id="user-id" />
 
           <div class="grid">
             <label>
               Username
-              <input id="username" name="username" required />
+              <input id="username" name="username" placeholder="e.g. alice" required />
             </label>
             <label>
               Email
-              <input id="email" name="email" type="email" required />
+              <input id="email" name="email" type="email" placeholder="alice@example.com" required />
             </label>
             <label>
               First name
-              <input id="first-name" name="first_name" />
+              <input id="first-name" name="first_name" placeholder="Alice" />
             </label>
             <label>
               Last name
-              <input id="last-name" name="last_name" />
+              <input id="last-name" name="last_name" placeholder="Wonderland" />
             </label>
             <label class="full-width">
               Password hash
-              <input id="password-hash" name="password_hash" required />
+              <input id="password-hash" name="password_hash" placeholder="hashed_password_here" required />
             </label>
           </div>
 
@@ -44,8 +65,9 @@
         <p id="status" aria-live="polite"></p>
       </section>
 
-      <section class="panel">
+      <section id="users-panel" class="panel">
         <h2>Users</h2>
+        <p class="panel-subtitle">Select any user to edit their details or remove them from the database.</p>
         <ul id="users-list" class="user-list"></ul>
       </section>
     </main>

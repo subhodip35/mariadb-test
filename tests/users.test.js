@@ -89,10 +89,16 @@ test('POST /api/users validates required fields', async () => {
   assert.match(response.body.error, /required/);
 });
 
-test('GET / serves the frontend HTML', async () => {
+test('GET / serves the frontend HTML with hero section and placeholders', async () => {
   const app = createApp(buildMockPool());
   const response = await request(app).get('/');
 
   assert.equal(response.status, 200);
+  assert.match(response.text, /class="hero"/);
   assert.match(response.text, /User Directory/);
+  assert.match(response.text, /placeholder="e\.g\. alice"/);
+  assert.match(response.text, /placeholder="alice@example\.com"/);
+  assert.match(response.text, /placeholder="Alice"/);
+  assert.match(response.text, /placeholder="Wonderland"/);
+  assert.match(response.text, /placeholder="hashed_password_here"/);
 });
