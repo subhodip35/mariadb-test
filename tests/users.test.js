@@ -101,4 +101,9 @@ test('GET / serves the frontend HTML with hero section and placeholders', async 
   assert.match(response.text, /placeholder="Alice"/);
   assert.match(response.text, /placeholder="Wonderland"/);
   assert.match(response.text, /placeholder="hashed_password_here"/);
+  assert.match(response.text, /value="alice"/);
+  assert.match(response.text, /value="alice@example\.com"/);
+  assert.match(response.text, /value="Alice"/);
+  assert.match(response.text, /value="Wonderland"/);
+  assert.match(response.text, /value="sample_hashed_password_123"/);
 });
