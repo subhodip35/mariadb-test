@@ -28,11 +28,48 @@ function createApp(databasePool) {
     res.json({ status: 'ok' });
   });
 
-  app.get('/api/users', async (_req, res) => {
+  app.get('/api/stats', async (_req, res) => {
     try {
       const [rows] = await databasePool.query(
-        'SELECT id, username, email, first_name, last_name, is_active, created_at FROM users ORDER BY id ASC'
+        'SELECT COUNT(*) AS total, COALESCE(SUM(is_active = 1), 0) AS active FROM users'
       );
+      const total = Number(rows[0]?.total ?? 0);
+      const active = Number(rows[0]?.active ?? 0);
+      res.json({ total, active, inactive: Math.max(total - active, 0) });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get('/api/users', async (req, res) => {
+    try {
+      const searchQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+      const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim().toLowerCase() : '';
+
+      const conditions = [];
+      const params = [];
+
+      if (searchQuery) {
+        const pattern = `%${searchQuery}%`;
+        conditions.push('(username LIKE ? OR email LIKE ? OR first_name LIKE ? OR last_name LIKE ?)');
+        params.push(pattern, pattern, pattern, pattern);
+      }
+
+      if (statusFilter === 'active') {
+        conditions.push('is_active = ?');
+        params.push(true);
+      } else if (statusFilter === 'inactive') {
+        conditions.push('is_active = ?');
+        params.push(false);
+      }
+
+      const whereClause = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
+      const sql = `SELECT id, username, email, first_name, last_name, is_active, created_at FROM users${whereClause} ORDER BY id ASC`;
+
+      const [rows] = params.length
+        ? await databasePool.query(sql, params)
+        : await databasePool.query(sql);
+
       res.json(rows);
     } catch (error) {
       res.status(500).json({ error: error.message });
@@ -82,9 +119,10 @@ function createApp(databasePool) {
     const { first_name, last_name, email, is_active } = req.body;
 
     try {
+      const activeValue = typeof is_active === 'boolean' ? is_active : true;
       const [result] = await databasePool.query(
         'UPDATE users SET first_name = ?, last_name = ?, email = ?, is_active = ? WHERE id = ?',
-        [first_name ?? null, last_name ?? null, email ?? null, is_active ?? true, req.params.id]
+        [first_name ?? null, last_name ?? null, email ?? null, activeValue, req.params.id]
       );
 
       if (result.affectedRows === 0) {
@@ -92,6 +130,35 @@ function createApp(databasePool) {
       }
 
       res.json({ message: 'User updated successfully' });
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') {
+        return res.status(409).json({ error: 'Username or email already exists' });
+      }
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.patch('/api/users/:id/status', async (req, res) => {
+    const { is_active } = req.body;
+
+    if (typeof is_active !== 'boolean') {
+      return res.status(400).json({ error: 'is_active must be a boolean' });
+    }
+
+    try {
+      const [result] = await databasePool.query(
+        'UPDATE users SET is_active = ? WHERE id = ?',
+        [is_active, req.params.id]
+      );
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+
+      res.json({
+        message: is_active ? 'User activated successfully' : 'User deactivated successfully',
+        is_active,
+      });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }

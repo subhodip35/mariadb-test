@@ -14,18 +14,54 @@ function buildMockPool() {
       is_active: true,
       created_at: '2024-01-01T00:00:00Z',
     },
+    {
+      id: 2,
+      username: 'jane_smith',
+      email: 'jane@example.com',
+      first_name: 'Jane',
+      last_name: 'Smith',
+      is_active: false,
+      created_at: '2024-01-02T00:00:00Z',
+    },
   ];
 
   return {
-    async query(sql, params) {
-      if (sql.includes('SELECT') && !sql.includes('WHERE')) {
-        return [users];
+    async query(sql, params = []) {
+      if (sql.includes('COUNT(*)')) {
+        const active = users.filter((u) => u.is_active).length;
+        return [[{ total: users.length, active }]];
       }
 
-      if (sql.includes('WHERE id = ?')) {
+      if (sql.includes('SELECT') && sql.includes('WHERE id = ?')) {
         const id = Number(params[0]);
         const match = users.find((user) => user.id === id);
         return [match ? [match] : []];
+      }
+
+      if (sql.includes('SELECT') && sql.includes('WHERE')) {
+        let result = [...users];
+        let paramIdx = 0;
+
+        if (sql.includes('LIKE ?')) {
+          const term = String(params[paramIdx]).replace(/%/g, '').toLowerCase();
+          paramIdx += 4;
+          result = result.filter((u) =>
+            [u.username, u.email, u.first_name, u.last_name]
+              .filter(Boolean)
+              .some((field) => field.toLowerCase().includes(term))
+          );
+        }
+
+        if (sql.includes('is_active = ?')) {
+          const expected = Boolean(params[paramIdx]);
+          result = result.filter((u) => Boolean(u.is_active) === expected);
+        }
+
+        return [result];
+      }
+
+      if (sql.includes('SELECT') && !sql.includes('WHERE')) {
+        return [users];
       }
 
       if (sql.includes('INSERT')) {
@@ -41,6 +77,14 @@ function buildMockPool() {
         };
         users.push(newUser);
         return [{ insertId: newUser.id }];
+      }
+
+      if (sql.includes('UPDATE users SET is_active = ?')) {
+        const [isActive, id] = params;
+        const match = users.find((u) => u.id === Number(id));
+        if (!match) return [{ affectedRows: 0 }];
+        match.is_active = isActive;
+        return [{ affectedRows: 1 }];
       }
 
       if (sql.includes('UPDATE')) {
@@ -65,6 +109,27 @@ test('GET /api/users returns user list', async () => {
   assert.equal(response.body[0].username, 'john_doe');
 });
 
+test('GET /api/users supports search and status filters', async () => {
+  const app = createApp(buildMockPool());
+  const activeOnly = await request(app).get('/api/users?status=active');
+  assert.equal(activeOnly.status, 200);
+  assert.equal(activeOnly.body.length, 1);
+  assert.equal(activeOnly.body[0].username, 'john_doe');
+
+  const searched = await request(app).get('/api/users?q=jane');
+  assert.equal(searched.status, 200);
+  assert.equal(searched.body.length, 1);
+  assert.equal(searched.body[0].username, 'jane_smith');
+});
+
+test('GET /api/stats returns user counts', async () => {
+  const app = createApp(buildMockPool());
+  const response = await request(app).get('/api/stats');
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { total: 2, active: 1, inactive: 1 });
+});
+
 test('POST /api/users creates a user', async () => {
   const app = createApp(buildMockPool());
   const response = await request(app)
@@ -87,6 +152,20 @@ test('POST /api/users validates required fields', async () => {
 
   assert.equal(response.status, 400);
   assert.match(response.body.error, /required/);
+});
+
+test('PATCH /api/users/:id/status toggles active state and validates input', async () => {
+  const app = createApp(buildMockPool());
+
+  const bad = await request(app).patch('/api/users/1/status').send({ is_active: 'yes' });
+  assert.equal(bad.status, 400);
+
+  const ok = await request(app).patch('/api/users/1/status').send({ is_active: false });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.is_active, false);
+
+  const missing = await request(app).patch('/api/users/999/status').send({ is_active: true });
+  assert.equal(missing.status, 404);
 });
 
 test('GET / serves the frontend HTML with hero section and placeholders', async () => {
